@@ -23,34 +23,54 @@ function sanitizeHtml(str: string): string {
 }
 
 router.post("/reports", async (req, res): Promise<void> => {
-  const body = CreateReportBody.safeParse(req.body);
-  if (!body.success) {
-    res.status(400).json({ error: body.error.message });
-    return;
+  const start = Date.now();
+  try {
+    const body = CreateReportBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+
+    const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
+    const reporterIpHash = hashIp(ip);
+
+    const sanitizedDescription = body.data.description ? sanitizeHtml(body.data.description) : null;
+
+    const [report] = await db
+      .insert(reportsTable)
+      .values({
+        sessionId: body.data.sessionId,
+        reporterIpHash,
+        reason: body.data.reason,
+        description: sanitizedDescription,
+      })
+      .returning();
+
+    req.log.info({ reportId: report.id, durationMs: Date.now() - start }, "Report created");
+    res.status(201).json(report);
+  } catch (err: any) {
+    req.log.error({ err, durationMs: Date.now() - start }, "Failed to create report");
+    res.status(500).json({ error: "Failed to submit report. Please try again." });
   }
-
-  const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
-  const reporterIpHash = hashIp(ip);
-
-  const sanitizedDescription = body.data.description ? sanitizeHtml(body.data.description) : null;
-
-  const [report] = await db
-    .insert(reportsTable)
-    .values({
-      sessionId: body.data.sessionId,
-      reporterIpHash,
-      reason: body.data.reason,
-      description: sanitizedDescription,
-    })
-    .returning();
-
-  req.log.info({ reportId: report.id }, "Report created");
-  res.status(201).json(report);
 });
 
-router.get("/reports", requireAdmin, async (_req, res): Promise<void> => {
-  const reports = await db.select().from(reportsTable).orderBy(desc(reportsTable.createdAt)).limit(200);
-  res.json(reports);
+router.get("/reports", requireAdmin, async (req, res): Promise<void> => {
+  const start = Date.now();
+  try {
+    const limit = Math.min(Number(req.query.limit) || 50, 200);
+    const reports = await db
+      .select()
+      .from(reportsTable)
+      .orderBy(desc(reportsTable.createdAt))
+      .limit(limit);
+
+    req.log.info({ count: reports.length, durationMs: Date.now() - start }, "Reports fetched");
+    res.json(reports);
+  } catch (err: any) {
+    req.log.error({ err, durationMs: Date.now() - start }, "Failed to fetch reports");
+    res.status(500).json({ error: "Failed to load reports. Please try again." });
+  }
 });
 
 export default router;
+

@@ -33,26 +33,40 @@ function clearToken() {
 
 async function adminFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
-  const res = await fetch(`${API_BASE}/api${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: token ? `Bearer ${token}` : "",
-      ...(options.headers ?? {}),
-    },
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000); // 15s timeout
 
-  if (res.status === 401) {
-    clearToken();
-    throw new Error("UNAUTHORIZED");
+  try {
+    const res = await fetch(`${API_BASE}/api${path}`, {
+      ...options,
+      credentials: "include",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: token ? `Bearer ${token}` : "",
+        ...(options.headers ?? {}),
+      },
+    });
+
+    if (res.status === 401) {
+      clearToken();
+      throw new Error("UNAUTHORIZED");
+    }
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body?.error ?? `Request failed: ${res.status}`);
+    }
+
+    return res.json() as Promise<T>;
+  } catch (err: any) {
+    if (err.name === "AbortError") {
+      throw new Error("Request timed out. The server may be starting up — please try again.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeout);
   }
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body?.error ?? `Request failed: ${res.status}`);
-  }
-
-  return res.json() as Promise<T>;
 }
 
 interface Report {
@@ -264,22 +278,26 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
     onLogout();
   };
 
-  const { data: reports, isLoading: reportsLoading, refetch: refetchReports } = useQuery<Report[]>({
+  const { data: reports, isLoading: reportsLoading, isError: reportsError, error: reportsErrorMsg, refetch: refetchReports } = useQuery<Report[]>({
     queryKey: ["admin-reports"],
     queryFn: () => adminFetch<Report[]>("/reports"),
-    retry: (_, err) => {
+    retry: (failureCount, err) => {
       if ((err as Error).message === "UNAUTHORIZED") { handleUnauth(); return false; }
-      return false;
+      return failureCount < 2; // retry up to 2 times for transient failures
     },
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
+    staleTime: 30_000, // don't refetch for 30s if data is already loaded
   });
 
   const { data: bans, isLoading: bansLoading, refetch: refetchBans } = useQuery<Ban[]>({
     queryKey: ["admin-bans"],
     queryFn: () => adminFetch<Ban[]>("/bans"),
-    retry: (_, err) => {
+    retry: (failureCount, err) => {
       if ((err as Error).message === "UNAUTHORIZED") { handleUnauth(); return false; }
-      return false;
+      return failureCount < 2;
     },
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
+    staleTime: 30_000,
   });
 
   const { data: stats } = useQuery<Stats>({
@@ -463,7 +481,24 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
               </CardHeader>
               <CardContent className="p-0">
                 {reportsLoading ? (
-                  <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-primary w-7 h-7" /></div>
+                  <div className="p-12 flex flex-col items-center justify-center gap-3">
+                    <Loader2 className="animate-spin text-primary w-7 h-7" />
+                    <p className="text-muted-foreground text-xs">Loading reports…</p>
+                  </div>
+                ) : reportsError ? (
+                  <div className="p-12 text-center space-y-3">
+                    <AlertTriangle className="w-10 h-10 text-amber-400/60 mx-auto" />
+                    <p className="text-amber-400 text-sm font-medium">Failed to load reports</p>
+                    <p className="text-muted-foreground text-xs">{(reportsErrorMsg as Error)?.message || "Unknown error"}</p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => refetchReports()}
+                      className="border-white/10 text-white hover:bg-white/10 text-xs h-8 mt-2"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Retry
+                    </Button>
+                  </div>
                 ) : !reports?.length ? (
                   <div className="p-12 text-center">
                     <CheckCircle2 className="w-10 h-10 text-primary/40 mx-auto mb-3" />
