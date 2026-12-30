@@ -6,6 +6,7 @@ import { logger } from "./logger";
 
 interface UserMeta {
   socketId: string;
+  clientId: string | null;
   ipHash: string;
   joinedAt: number;
   interests: string[];
@@ -129,6 +130,7 @@ function findBestMatch(candidate: UserMeta): number {
   for (let i = 0; i < waitingQueue.length; i++) {
     const other = waitingQueue[i];
     if (other.socketId === candidate.socketId) continue;
+    if (candidate.clientId && other.clientId && other.clientId === candidate.clientId) continue;
     if (candidate.recentPartners.has(other.socketId)) continue;
     if (other.recentPartners.has(candidate.socketId)) continue;
 
@@ -252,9 +254,15 @@ export function setupSocketIO(io: SocketIOServer): void {
 
     const ipHash = hashIp(rawIp);
     const region = inferRegion(rawIp);
+    const rawClientId = socket.handshake.auth?.clientId;
+    const clientId =
+      typeof rawClientId === "string" && rawClientId.trim().length >= 8
+        ? rawClientId.trim().slice(0, 64)
+        : null;
 
     const meta: UserMeta = {
       socketId: socket.id,
+      clientId,
       ipHash,
       joinedAt: Date.now(),
       interests: [],
