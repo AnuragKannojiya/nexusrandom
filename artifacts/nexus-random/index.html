@@ -16,7 +16,8 @@
 
     <!-- Google AdSense -->
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4350548559601743"
-     crossorigin="anonymous"></script>
+         crossorigin="anonymous"></script>
+
     <!-- ── Primary SEO ───────────────────────────────────────────── -->
     <title>NexusRandom – Random Video & Text Chat with Strangers</title>
     <meta name="description" content="Chat with random strangers instantly via anonymous video and text. No sign-up needed. Interest matching, typing indicators, and live online count. Start chatting now — free forever." />
@@ -85,10 +86,15 @@
     }
     </script>
 
-    <!-- ── Fonts ──────────────────────────────────────────────────── -->
+    <!-- ── Preload LCP image (desktop) ─────────────────────────── -->
+    <link rel="preload" as="image" href="/girl-avatar.jpg" fetchpriority="high" />
+
+    <!-- ── Fonts (non-blocking with fallback to prevent CLS) ──── -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=optional" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=optional" rel="stylesheet" media="print" onload="this.media='all'" />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=optional" rel="stylesheet" /></noscript>
   </head>
   <body>
     <div id="root"></div>

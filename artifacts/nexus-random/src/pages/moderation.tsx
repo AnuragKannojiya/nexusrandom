@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import {
   Shield, Ban as BanIcon, FileWarning, Loader2,
   LogOut, Eye, EyeOff, Trash2, Plus, RefreshCw,
-  AlertTriangle, CheckCircle2, Users, MessageSquare,
+  AlertTriangle, CheckCircle2, Users, MessageSquare, Mail, Inbox,
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -34,7 +34,7 @@ function clearToken() {
 async function adminFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000); // 15s timeout
+  const timeout = setTimeout(() => controller.abort(), 15000);
 
   try {
     const res = await fetch(`${API_BASE}/api${path}`, {
@@ -90,6 +90,18 @@ interface Stats {
   onlineUsers: number;
   activeChats: number;
   totalChatsToday: number;
+}
+
+interface ContactMessage {
+  id: number;
+  topic: string;
+  email: string | null;
+  message: string;
+  ipHash: string;
+  status: "new" | "reviewed" | "resolved";
+  adminNote: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 function LoginScreen({ onLogin }: { onLogin: () => void }) {
@@ -262,6 +274,11 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
   const [targetIpHash, setTargetIpHash] = useState("");
   const [banReason, setBanReason] = useState("");
   const [banExpiry, setBanExpiry] = useState("");
+  const [contactDialogOpen, setContactDialogOpen] = useState(false);
+  const [activeContact, setActiveContact] = useState<ContactMessage | null>(null);
+  const [contactStatus, setContactStatus] = useState<"new" | "reviewed" | "resolved">("reviewed");
+  const [contactAdminNote, setContactAdminNote] = useState("");
+  const [contactFilter, setContactFilter] = useState<"all" | "new" | "reviewed" | "resolved">("all");
 
   const handleUnauth = useCallback(() => {
     clearToken();
@@ -283,10 +300,10 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
     queryFn: () => adminFetch<Report[]>("/reports"),
     retry: (failureCount, err) => {
       if ((err as Error).message === "UNAUTHORIZED") { handleUnauth(); return false; }
-      return failureCount < 2; // retry up to 2 times for transient failures
+      return failureCount < 2;
     },
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
-    staleTime: 30_000, // don't refetch for 30s if data is already loaded
+    staleTime: 30_000,
   });
 
   const { data: bans, isLoading: bansLoading, refetch: refetchBans } = useQuery<Ban[]>({
@@ -306,6 +323,57 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
     refetchInterval: 10000,
     retry: false,
   });
+
+  const { data: contacts, isLoading: contactsLoading, refetch: refetchContacts } = useQuery<ContactMessage[]>({
+    queryKey: ["admin-contacts"],
+    queryFn: () => adminFetch<ContactMessage[]>("/contacts"),
+    retry: (failureCount, err) => {
+      if ((err as Error).message === "UNAUTHORIZED") { handleUnauth(); return false; }
+      return failureCount < 2;
+    },
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
+    staleTime: 30_000,
+  });
+
+  const updateContactStatus = useMutation({
+    mutationFn: (data: { id: number; status: "new" | "reviewed" | "resolved"; adminNote?: string }) =>
+      adminFetch<ContactMessage>(`/contacts/${data.id}/status`, {
+        method: "POST",
+        body: JSON.stringify({ status: data.status, adminNote: data.adminNote }),
+      }),
+    onSuccess: () => {
+      toast({ title: "Contact updated", description: "Status and moderator note saved." });
+      setContactDialogOpen(false);
+      setActiveContact(null);
+      refetchContacts();
+    },
+    onError: (err: Error) => {
+      if (err.message === "UNAUTHORIZED") { handleUnauth(); return; }
+      toast({ title: "Failed to update message", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const deleteContact = useMutation({
+    mutationFn: (id: number) => adminFetch<{ success: boolean }>(`/contacts/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast({ title: "Message deleted", description: "Contact submission removed." });
+      refetchContacts();
+    },
+    onError: (err: Error) => {
+      if (err.message === "UNAUTHORIZED") { handleUnauth(); return; }
+      toast({ title: "Failed to delete message", variant: "destructive" });
+    },
+  });
+
+  const openContactDialog = (contact: ContactMessage) => {
+    setActiveContact(contact);
+    setContactStatus(contact.status);
+    setContactAdminNote(contact.adminNote ?? "");
+    setContactDialogOpen(true);
+  };
+
+  const newContactsCount = contacts?.filter((c) => c.status === "new").length ?? 0;
+  const filteredContacts = contacts?.filter((c) => contactFilter === "all" || c.status === contactFilter) ?? [];
 
   const createBan = useMutation({
     mutationFn: (data: { ipHash: string; reason: string; expiresAt?: string }) =>
@@ -377,7 +445,7 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
           </div>
           <div className="flex items-center gap-1.5 sm:gap-3">
             <button
-              onClick={() => { refetchReports(); refetchBans(); }}
+              onClick={() => { refetchReports(); refetchBans(); refetchContacts(); }}
               className="w-8 h-8 flex items-center justify-center text-muted-foreground hover:text-white transition-colors"
               title="Refresh data"
             >
@@ -456,6 +524,19 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
               {bans?.length ? (
                 <span className="ml-1 bg-destructive/30 text-destructive text-[10px] px-1.5 py-0.5 rounded-full font-mono">
                   {bans.length}
+                </span>
+              ) : null}
+            </TabsTrigger>
+            <TabsTrigger value="contacts" className="flex-1 sm:flex-initial data-[state=active]:bg-accent data-[state=active]:text-white px-4 sm:px-6 py-2 sm:py-2.5 rounded-sm flex gap-2 font-semibold text-xs sm:text-sm">
+              <Mail className="w-4 h-4" />
+              Contacts
+              {newContactsCount > 0 ? (
+                <span className="ml-1 bg-accent/30 text-accent text-[10px] px-1.5 py-0.5 rounded-full font-mono">
+                  {newContactsCount} new
+                </span>
+              ) : contacts?.length ? (
+                <span className="ml-1 bg-white/10 text-muted-foreground text-[10px] px-1.5 py-0.5 rounded-full font-mono">
+                  {contacts.length}
                 </span>
               ) : null}
             </TabsTrigger>
@@ -750,6 +831,221 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
               </CardContent>
             </Card>
           </TabsContent>
+
+          <TabsContent value="contacts" className="space-y-4">
+            <Card className="bg-card/40 border-white/10 backdrop-blur-sm overflow-hidden">
+              <CardHeader className="border-b border-white/10 bg-black/20 p-4 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <CardTitle className="text-white text-base sm:text-lg">Contact Form Responses</CardTitle>
+                    <CardDescription className="text-xs sm:text-sm">
+                      Messages, ban appeals, and bug reports submitted via /contact.
+                    </CardDescription>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(["all", "new", "reviewed", "resolved"] as const).map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => setContactFilter(status)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize border transition-colors ${
+                          contactFilter === status
+                            ? "bg-primary text-black border-primary font-semibold"
+                            : "bg-white/5 text-muted-foreground border-white/10 hover:text-white"
+                        }`}
+                      >
+                        {status}
+                      </button>
+                    ))}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => refetchContacts()}
+                      className="border-white/10 text-white hover:bg-white/10 text-xs h-8"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Refresh
+                    </Button>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="p-0">
+                {contactsLoading ? (
+                  <div className="p-12 flex justify-center"><Loader2 className="animate-spin text-primary w-7 h-7" /></div>
+                ) : !filteredContacts.length ? (
+                  <div className="p-12 text-center">
+                    <Inbox className="w-10 h-10 text-primary/40 mx-auto mb-3" />
+                    <p className="text-muted-foreground text-sm">
+                      {contactFilter === "all" ? "No contact submissions yet." : `No "${contactFilter}" contact messages.`}
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    {/* Mobile list view */}
+                    <div className="block md:hidden divide-y divide-white/5">
+                      {filteredContacts.map((item) => (
+                        <div key={item.id} className="p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs text-muted-foreground">
+                              #{item.id} · {format(new Date(item.createdAt), "MMM d, HH:mm")}
+                            </span>
+                            <Badge
+                              variant="outline"
+                              className={
+                                item.status === "new"
+                                  ? "border-primary/50 text-primary bg-primary/10 uppercase text-[9px]"
+                                  : item.status === "reviewed"
+                                  ? "border-amber-500/50 text-amber-400 bg-amber-500/10 uppercase text-[9px]"
+                                  : "border-emerald-500/50 text-emerald-400 bg-emerald-500/10 uppercase text-[9px]"
+                              }
+                            >
+                              {item.status}
+                            </Badge>
+                          </div>
+
+                          <div className="space-y-1 text-xs">
+                            <p className="font-semibold text-white">{item.topic}</p>
+                            <p className="text-muted-foreground font-mono">
+                              {item.email || "No email provided"}
+                            </p>
+                          </div>
+
+                          <div className="bg-white/5 rounded-lg p-3 border border-white/5 text-xs text-white/90 whitespace-pre-wrap break-words">
+                            {item.message}
+                          </div>
+
+                          {item.adminNote && (
+                            <div className="bg-primary/5 rounded-lg p-2.5 border border-primary/20 text-xs text-muted-foreground">
+                              <span className="text-primary font-semibold">Note:</span> {item.adminNote}
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            <Button
+                              size="sm"
+                              onClick={() => openContactDialog(item)}
+                              className="flex-1 bg-primary/20 text-primary hover:bg-primary hover:text-black border border-primary/30 h-8 text-xs"
+                            >
+                              Review / Note
+                            </Button>
+                            {item.email && (
+                              <a
+                                href={`mailto:${item.email}?subject=${encodeURIComponent(`Re: [NexusRandom] ${item.topic} (#${item.id})`)}`}
+                                className="inline-flex items-center justify-center px-3 h-8 rounded-md bg-white/10 text-white hover:bg-white/20 text-xs font-medium"
+                              >
+                                Reply
+                              </a>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => deleteContact.mutate(item.id)}
+                              disabled={deleteContact.isPending}
+                              className="text-destructive hover:bg-destructive/10 h-8 px-2.5 text-xs"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Desktop table view */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <Table>
+                        <TableHeader className="bg-black/40">
+                          <TableRow className="border-white/5 hover:bg-transparent">
+                            <TableHead className="text-muted-foreground">Date</TableHead>
+                            <TableHead className="text-muted-foreground">Status</TableHead>
+                            <TableHead className="text-muted-foreground">Topic</TableHead>
+                            <TableHead className="text-muted-foreground">Email</TableHead>
+                            <TableHead className="text-muted-foreground">Message</TableHead>
+                            <TableHead className="text-right text-muted-foreground">Actions</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {filteredContacts.map((item) => (
+                            <TableRow key={item.id} className="border-white/5 hover:bg-white/5 align-top">
+                              <TableCell className="font-mono text-xs text-muted-foreground whitespace-nowrap">
+                                #{item.id} · {format(new Date(item.createdAt), "MMM d, HH:mm")}
+                              </TableCell>
+                              <TableCell>
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    item.status === "new"
+                                      ? "border-primary/50 text-primary bg-primary/10 uppercase text-[10px]"
+                                      : item.status === "reviewed"
+                                      ? "border-amber-500/50 text-amber-400 bg-amber-500/10 uppercase text-[10px]"
+                                      : "border-emerald-500/50 text-emerald-400 bg-emerald-500/10 uppercase text-[10px]"
+                                  }
+                                >
+                                  {item.status}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-xs font-medium text-white whitespace-nowrap">
+                                {item.topic}
+                              </TableCell>
+                              <TableCell className="font-mono text-xs text-muted-foreground max-w-[180px] truncate">
+                                {item.email ? (
+                                  <a
+                                    href={`mailto:${item.email}?subject=${encodeURIComponent(`Re: [NexusRandom] ${item.topic} (#${item.id})`)}`}
+                                    className="text-primary hover:underline"
+                                  >
+                                    {item.email}
+                                  </a>
+                                ) : (
+                                  <span className="italic text-muted-foreground/50">None</span>
+                                )}
+                              </TableCell>
+                              <TableCell className="max-w-[320px] text-xs text-white/90">
+                                <p className="line-clamp-3 whitespace-pre-wrap break-words">{item.message}</p>
+                                {item.adminNote && (
+                                  <p className="mt-1 text-[11px] text-primary/90 truncate">
+                                    Note: {item.adminNote}
+                                  </p>
+                                )}
+                              </TableCell>
+                              <TableCell className="text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => openContactDialog(item)}
+                                    className="border-white/15 text-white hover:bg-white/10 h-8 text-xs"
+                                  >
+                                    Review
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => openBanDialog(item.ipHash)}
+                                    title="Ban sender IP hash"
+                                    className="text-amber-400 hover:bg-amber-500/10 h-8 px-2 text-xs"
+                                  >
+                                    <BanIcon className="w-3.5 h-3.5" />
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => deleteContact.mutate(item.id)}
+                                    disabled={deleteContact.isPending}
+                                    title="Delete message"
+                                    className="text-destructive hover:bg-destructive/10 h-8 px-2 text-xs"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
         </Tabs>
       </main>
 
@@ -807,6 +1103,96 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
             >
               {createBan.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <BanIcon className="w-4 h-4 mr-2" />}
               Confirm Ban
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={contactDialogOpen} onOpenChange={setContactDialogOpen}>
+        <DialogContent className="bg-[#0d0d0d] border-white/10 max-w-[calc(100vw-2rem)] sm:max-w-lg mx-auto rounded-2xl p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="text-white flex items-center gap-2 text-base sm:text-lg">
+              <Mail className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
+              {activeContact ? `Contact #${activeContact.id} — ${activeContact.topic}` : "Review Contact"}
+            </DialogTitle>
+          </DialogHeader>
+          {activeContact && (
+            <div className="space-y-4 py-2">
+              <div className="text-xs text-muted-foreground space-y-1">
+                <p>
+                  <strong className="text-white">From:</strong>{" "}
+                  {activeContact.email ? (
+                    <a
+                      href={`mailto:${activeContact.email}?subject=${encodeURIComponent(`Re: [NexusRandom] ${activeContact.topic} (#${activeContact.id})`)}`}
+                      className="text-primary hover:underline font-mono"
+                    >
+                      {activeContact.email}
+                    </a>
+                  ) : (
+                    "No email provided"
+                  )}
+                </p>
+                <p className="font-mono text-[11px]">IP Hash: {activeContact.ipHash.slice(0, 16)}...</p>
+              </div>
+
+              <div className="bg-white/5 border border-white/10 rounded-xl p-3.5 text-xs sm:text-sm text-white/90 whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
+                {activeContact.message}
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-white text-xs sm:text-sm">Status</Label>
+                <div className="flex gap-2">
+                  {(["new", "reviewed", "resolved"] as const).map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => setContactStatus(status)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-semibold capitalize border transition-colors ${
+                        contactStatus === status
+                          ? "bg-primary text-black border-primary"
+                          : "bg-black/40 text-muted-foreground border-white/15 hover:text-white"
+                      }`}
+                    >
+                      {status}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-white text-xs sm:text-sm">Internal Moderator Note</Label>
+                <textarea
+                  rows={3}
+                  value={contactAdminNote}
+                  onChange={(e) => setContactAdminNote(e.target.value)}
+                  placeholder="Optional internal note (e.g. replied via email, appeal approved, etc.)"
+                  className="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2 mt-2 flex flex-col-reverse sm:flex-row">
+            <Button
+              variant="outline"
+              onClick={() => setContactDialogOpen(false)}
+              className="border-white/10 text-white hover:bg-white/10 text-xs sm:text-sm"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (!activeContact) return;
+                updateContactStatus.mutate({
+                  id: activeContact.id,
+                  status: contactStatus,
+                  adminNote: contactAdminNote.trim(),
+                });
+              }}
+              disabled={updateContactStatus.isPending}
+              className="bg-primary hover:bg-primary/90 text-black font-bold text-xs sm:text-sm"
+            >
+              {updateContactStatus.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Save Update
             </Button>
           </DialogFooter>
         </DialogContent>

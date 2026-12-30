@@ -9,7 +9,7 @@ const port = rawPort ? Number(rawPort) : 5000;
 
 const basePath = process.env.BASE_PATH ?? "/nexus-random/";
 
-export default defineConfig({
+export default defineConfig(async ({ isSsrBuild }) => ({
   base: basePath,
   plugins: [
     react(),
@@ -40,6 +40,17 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: isSsrBuild
+      ? undefined
+      : {
+          output: {
+            manualChunks: {
+              'vendor-react': ['react', 'react-dom'],
+              'vendor-motion': ['framer-motion'],
+              'vendor-ui': ['wouter', 'lucide-react'],
+            },
+          },
+        },
   },
   server: {
     port,
@@ -55,4 +66,4 @@ export default defineConfig({
     host: "0.0.0.0",
     allowedHosts: true,
   },
-});
+}));

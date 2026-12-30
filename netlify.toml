@@ -8,6 +8,11 @@
   NODE_VERSION = "20"
 
 [[redirects]]
+  from   = "/guide"
+  to     = "/guides"
+  status = 301
+
+[[redirects]]
   from   = "/*"
   to     = "/index.html"
   status = 200

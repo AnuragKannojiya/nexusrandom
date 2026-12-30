@@ -1,0 +1,31 @@
+# NexusRandom
+
+> Random Video & Text Chat with Strangers — Free, Anonymous, Safe
+
+NexusRandom is a modern random video and text chat platform. Connect with random strangers instantly through encrypted WebRTC video chat and live text messaging. No sign-up or account required. Interest-based matching, AI-powered safety moderation, and practical communication & safety guides.
+
+## Core Features
+
+- **Random Video Chat**: One-click live video calls with strangers using peer-to-peer WebRTC
+- **Live Text Chat**: Real-time text messaging alongside video with typing indicators
+- **Interest Matching**: Add tags to find people who share your interests
+- **Anonymous**: No registration, no email, no phone number required
+- **Free**: 100% free, no subscriptions, no hidden charges
+- **Safe**: Moderation safeguards, one-click reporting, 18+ confirmation
+
+## Pages
+
+- [Home](https://nexus-random.online/): Landing page and chat interface
+- [Guides](https://nexus-random.online/guides): Editorial guides on video chat safety, WebRTC privacy, language practice, and troubleshooting
+- [About](https://nexus-random.online/about): Mission, features, technology stack
+- [Safety Centre](https://nexus-random.online/safety): Safety policies and moderation details
+- [FAQ](https://nexus-random.online/faq): Frequently asked questions
+- [Contact](https://nexus-random.online/contact): Support, safety escalations, and appeals
+- [Terms of Service](https://nexus-random.online/terms): Legal terms
+- [Privacy Policy](https://nexus-random.online/privacy): Data handling practices
+- [Community Guidelines](https://nexus-random.online/guidelines): User behaviour rules
+
+## Contact
+
+- Support: support@nexus-random.online
+- Safety: safety@nexus-random.online

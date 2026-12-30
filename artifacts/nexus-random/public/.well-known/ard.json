@@ -1,0 +1,112 @@
+{
+  "version": "1.0",
+  "identifier": "urn:air:nexus-random.online:app:nexusrandom",
+  "name": "NexusRandom",
+  "description": "Random Video & Text Chat with Strangers — Free, Anonymous, Safe",
+  "url": "https://nexus-random.online",
+  "documentation": "https://nexus-random.online/llms.txt",
+  "entries": [
+    {
+      "identifier": "urn:air:nexus-random.online:page:home",
+      "displayName": "Home",
+      "type": "text/html",
+      "url": "https://nexus-random.online/",
+      "description": "Landing page and random video chat interface",
+      "representativeQueries": [
+        "random video chat",
+        "talk to strangers online",
+        "free anonymous chat",
+        "omegle alternative"
+      ]
+    },
+    {
+      "identifier": "urn:air:nexus-random.online:page:about",
+      "displayName": "About",
+      "type": "text/html",
+      "url": "https://nexus-random.online/about",
+      "description": "Mission, features, and technology behind NexusRandom",
+      "representativeQueries": [
+        "about nexusrandom",
+        "nexusrandom features"
+      ]
+    },
+    {
+      "identifier": "urn:air:nexus-random.online:page:safety",
+      "displayName": "Safety Centre",
+      "type": "text/html",
+      "url": "https://nexus-random.online/safety",
+      "description": "Safety policies, moderation details, and reporting",
+      "representativeQueries": [
+        "nexusrandom safety",
+        "report abuse"
+      ]
+    },
+    {
+      "identifier": "urn:air:nexus-random.online:page:faq",
+      "displayName": "FAQ",
+      "type": "text/html",
+      "url": "https://nexus-random.online/faq",
+      "description": "Frequently asked questions about NexusRandom",
+      "representativeQueries": [
+        "nexusrandom faq",
+        "how does nexusrandom work"
+      ]
+    },
+    {
+      "identifier": "urn:air:nexus-random.online:page:terms",
+      "displayName": "Terms of Service",
+      "type": "text/html",
+      "url": "https://nexus-random.online/terms",
+      "description": "Legal terms and conditions",
+      "representativeQueries": [
+        "nexusrandom terms of service",
+        "nexusrandom user agreement"
+      ]
+    },
+    {
+      "identifier": "urn:air:nexus-random.online:page:privacy",
+      "displayName": "Privacy Policy",
+      "type": "text/html",
+      "url": "https://nexus-random.online/privacy",
+      "description": "Data handling and privacy practices",
+      "representativeQueries": [
+        "nexusrandom privacy policy",
+        "nexusrandom data collection"
+      ]
+    },
+    {
+      "identifier": "urn:air:nexus-random.online:page:guides",
+      "displayName": "Guides & Resources",
+      "type": "text/html",
+      "url": "https://nexus-random.online/guides",
+      "description": "Guides on video chat safety, WebRTC privacy, language learning, and troubleshooting",
+      "representativeQueries": [
+        "video chat safety guide",
+        "webrtc privacy explained",
+        "nexusrandom guides"
+      ]
+    },
+    {
+      "identifier": "urn:air:nexus-random.online:page:contact",
+      "displayName": "Contact",
+      "type": "text/html",
+      "url": "https://nexus-random.online/contact",
+      "description": "Support, safety escalations, and ban appeal contact information",
+      "representativeQueries": [
+        "contact nexusrandom",
+        "nexusrandom support"
+      ]
+    },
+    {
+      "identifier": "urn:air:nexus-random.online:page:guidelines",
+      "displayName": "Community Guidelines",
+      "type": "text/html",
+      "url": "https://nexus-random.online/guidelines",
+      "description": "User behaviour rules and policies",
+      "representativeQueries": [
+        "nexusrandom community guidelines",
+        "nexusrandom rules"
+      ]
+    }
+  ]
+}

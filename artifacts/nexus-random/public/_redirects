@@ -1,0 +1,9 @@
+# Serve static files as-is (well-known, llms.txt, etc.)
+/.well-known/*  /.well-known/:splat  200
+/llms.txt       /llms.txt            200
+
+# Convenience redirect for singular /guide path
+/guide          /guides              301
+
+# SPA fallback for all other routes
+/*              /index.html          200

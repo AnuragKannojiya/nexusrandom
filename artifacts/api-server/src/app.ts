@@ -104,8 +104,23 @@ const reportLimiter = rateLimit({
   message: { error: "Too many reports, please try again later." },
 });
 
+const contactLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many contact submissions, please try again later." },
+});
+
 app.use("/api", apiLimiter);
 app.use("/api/reports", reportLimiter);
+app.use("/api/contacts", (req, res, next) => {
+  if (req.method === "POST" && req.path === "/") {
+    contactLimiter(req, res, next);
+    return;
+  }
+  next();
+});
 app.use("/api", router);
 
 // Centralized error handling middleware to prevent stack/internal leakage
