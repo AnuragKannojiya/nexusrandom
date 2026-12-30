@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { db } from "@workspace/db";
-import { reportsTable } from "@workspace/db";
+import { db, reportsTable, sessionLogsTable } from "@workspace/db";
 import { CreateReportBody } from "@workspace/api-zod";
-import { desc } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { createHash } from "crypto";
 import { requireAdmin } from "../lib/admin-auth";
 
@@ -64,8 +63,41 @@ router.get("/reports", requireAdmin, async (req, res): Promise<void> => {
       .orderBy(desc(reportsTable.createdAt))
       .limit(limit);
 
-    req.log.info({ count: reports.length, durationMs: Date.now() - start }, "Reports fetched");
-    res.json(reports);
+    const sessionIds = [...new Set(reports.map((r) => r.sessionId).filter(Boolean))];
+    const partnerMap = new Map<string, { ipHashA: string | null; ipHashB: string | null }>();
+
+    if (sessionIds.length > 0) {
+      const logs = await db
+        .select({
+          sessionId: sessionLogsTable.sessionId,
+          ipHashA: sessionLogsTable.ipHashA,
+          ipHashB: sessionLogsTable.ipHashB,
+        })
+        .from(sessionLogsTable)
+        .where(inArray(sessionLogsTable.sessionId, sessionIds));
+
+      for (const log of logs) {
+        if (!partnerMap.has(log.sessionId) && (log.ipHashA || log.ipHashB)) {
+          partnerMap.set(log.sessionId, { ipHashA: log.ipHashA, ipHashB: log.ipHashB });
+        }
+      }
+    }
+
+    const enriched = reports.map((report) => {
+      const participants = partnerMap.get(report.sessionId);
+      let reportedIpHash: string | null = null;
+      if (participants) {
+        if (participants.ipHashA === report.reporterIpHash) {
+          reportedIpHash = participants.ipHashB;
+        } else if (participants.ipHashB === report.reporterIpHash) {
+          reportedIpHash = participants.ipHashA;
+        }
+      }
+      return { ...report, reportedIpHash };
+    });
+
+    req.log.info({ count: enriched.length, durationMs: Date.now() - start }, "Reports fetched");
+    res.json(enriched);
   } catch (err: any) {
     req.log.error({ err, durationMs: Date.now() - start }, "Failed to fetch reports");
     res.status(500).json({ error: "Failed to load reports. Please try again." });
@@ -73,4 +105,3 @@ router.get("/reports", requireAdmin, async (req, res): Promise<void> => {
 });
 
 export default router;
-

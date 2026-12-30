@@ -17,6 +17,7 @@ import { PageHead } from "@/components/page-head";
 import { STATIC_ROUTE_META } from "@/lib/seo";
 import { GUIDE_ARTICLES } from "@/lib/guides-data";
 import { useAgeGate } from "@/components/age-gate";
+import { useToast } from "@/hooks/use-toast";
 
 type ChatState = "landing" | "searching" | "chatting";
 
@@ -56,10 +57,14 @@ export default function Home({ onChatActiveChange }: { onChatActiveChange?: (act
   const scrollRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const autoNextTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const lastTypingEmitRef = useRef<number>(0);
   const interestsRef = useRef<string[]>([]);
+  const videoEnabledRef = useRef<boolean>(true);
+  const audioEnabledRef = useRef<boolean>(true);
+  const { toast } = useToast();
 
   const { data: stats } = useGetPlatformStats();
-  const { data: banStatus } = useCheckBanStatus();
+  const { data: banStatus, refetch: refetchBanStatus } = useCheckBanStatus();
 
   useEffect(() => {
     if (stats?.onlineUsers) setOnlineCount(stats.onlineUsers);
@@ -68,6 +73,29 @@ export default function Home({ onChatActiveChange }: { onChatActiveChange?: (act
   useEffect(() => {
     interestsRef.current = interests;
   }, [interests]);
+
+  useEffect(() => {
+    videoEnabledRef.current = videoEnabled;
+  }, [videoEnabled]);
+
+  useEffect(() => {
+    audioEnabledRef.current = audioEnabled;
+  }, [audioEnabled]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, strangerTyping, disconnected]);
+
+  useEffect(() => {
+    return () => {
+      if (autoNextTimerRef.current) clearInterval(autoNextTimerRef.current);
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      getSocket().emit("leaveQueue");
+      webrtcRef.current.close();
+    };
+  }, []);
 
   useEffect(() => {
     onChatActiveChange?.(chatState !== "landing");
@@ -111,6 +139,10 @@ export default function Home({ onChatActiveChange }: { onChatActiveChange?: (act
   }, []);
 
   const attachLocalStream = useCallback((stream: MediaStream | null) => {
+    if (stream) {
+      stream.getVideoTracks().forEach((t) => (t.enabled = videoEnabledRef.current));
+      stream.getAudioTracks().forEach((t) => (t.enabled = audioEnabledRef.current));
+    }
     setHasLocalStream(!!stream);
     if (localVideoRef.current && stream) {
       localVideoRef.current.srcObject = stream;
@@ -241,6 +273,20 @@ export default function Home({ onChatActiveChange }: { onChatActiveChange?: (act
     socket.on("webrtcIceCandidate", (data: { candidate: RTCIceCandidateInit }) => {
       webrtcRef.current.handleIceCandidate(data.candidate);
     });
+    socket.on("skipRateLimited", () => {
+      toast({
+        title: "Slow down a bit",
+        description: "Please wait a few seconds before skipping again.",
+      });
+    });
+    socket.on("banned", () => {
+      cancelAutoNext();
+      webrtcRef.current.close();
+      setHasLocalStream(false);
+      setHasRemoteStream(false);
+      setChatState("landing");
+      refetchBanStatus();
+    });
 
     return () => {
       socket.off("onlineCount");
@@ -251,8 +297,10 @@ export default function Home({ onChatActiveChange }: { onChatActiveChange?: (act
       socket.off("webrtcOffer");
       socket.off("webrtcAnswer");
       socket.off("webrtcIceCandidate");
+      socket.off("skipRateLimited");
+      socket.off("banned");
     };
-  }, [startAutoNextCountdown, attachLocalStream, attachRemoteStream]);
+  }, [startAutoNextCountdown, attachLocalStream, attachRemoteStream, toast, refetchBanStatus]);
 
   const handleStartChat = () => {
     requireVerification(() => {
@@ -260,7 +308,7 @@ export default function Home({ onChatActiveChange }: { onChatActiveChange?: (act
       webrtcRef.current.acquireLocalStream().then((stream) => {
         attachLocalStream(stream);
       });
-      getSocket().emit("joinQueue", { interests });
+      getSocket().emit("joinQueue", { interests: interestsRef.current });
     });
   };
 
@@ -294,7 +342,11 @@ export default function Home({ onChatActiveChange }: { onChatActiveChange?: (act
 
   const handleTyping = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInputValue(e.target.value);
-    getSocket().emit("typing");
+    const now = Date.now();
+    if (now - lastTypingEmitRef.current > 1500) {
+      lastTypingEmitRef.current = now;
+      getSocket().emit("typing");
+    }
   };
 
   const toggleVideo = () => {
@@ -1140,6 +1192,7 @@ export default function Home({ onChatActiveChange }: { onChatActiveChange?: (act
                   <form onSubmit={handleSendMessage} className="flex gap-2">
                     <input
                       type="text"
+                      maxLength={2000}
                       value={inputValue}
                       onChange={handleTyping}
                       placeholder={disconnected ? "Chat ended..." : "Type a message..."}

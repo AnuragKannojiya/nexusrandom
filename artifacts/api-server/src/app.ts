@@ -24,7 +24,10 @@ app.use(
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com"],
         imgSrc: ["'self'", "data:", "https:"],
-        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"], // Allowed for dev tools/bundling
+        scriptSrc:
+          process.env.NODE_ENV === "production"
+            ? ["'self'", "'unsafe-inline'"]
+            : ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
         objectSrc: ["'none'"],
         upgradeInsecureRequests: [],
       },

@@ -73,6 +73,7 @@ interface Report {
   id: number;
   sessionId: string;
   reporterIpHash: string;
+  reportedIpHash?: string | null;
   reason: string;
   description: string | null;
   createdAt: string;
@@ -609,8 +610,10 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
                               <p className="font-mono text-white truncate">{report.sessionId.slice(0, 16)}...</p>
                             </div>
                             <div>
-                              <p className="text-[10px] text-muted-foreground mb-0.5 uppercase tracking-wider font-semibold">Reporter IP Hash</p>
-                              <p className="font-mono text-white truncate">{report.reporterIpHash.slice(0, 12)}...</p>
+                              <p className="text-[10px] text-muted-foreground mb-0.5 uppercase tracking-wider font-semibold">Reported Stranger</p>
+                              <p className="font-mono text-white truncate">
+                                {report.reportedIpHash ? `${report.reportedIpHash.slice(0, 12)}...` : "Unavailable"}
+                              </p>
                             </div>
                           </div>
 
@@ -625,10 +628,11 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
                             <Button
                               variant="destructive"
                               size="sm"
-                              onClick={() => openBanDialog(report.reporterIpHash)}
+                              onClick={() => openBanDialog(report.reportedIpHash || report.reporterIpHash)}
                               className="w-full bg-destructive/20 text-destructive hover:bg-destructive hover:text-white border border-destructive/30 h-9 text-xs"
                             >
-                              <BanIcon className="w-3.5 h-3.5 mr-1.5" /> Ban Reporter
+                              <BanIcon className="w-3.5 h-3.5 mr-1.5" />{" "}
+                              {report.reportedIpHash ? "Ban Stranger" : "Ban Hash"}
                             </Button>
                           </div>
                         </div>
@@ -643,7 +647,7 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
                             <TableHead className="text-muted-foreground">Date</TableHead>
                             <TableHead className="text-muted-foreground">Reason</TableHead>
                             <TableHead className="text-muted-foreground">Session ID</TableHead>
-                            <TableHead className="text-muted-foreground">Reporter Hash</TableHead>
+                            <TableHead className="text-muted-foreground">Reported Hash</TableHead>
                             <TableHead className="text-muted-foreground">Details</TableHead>
                             <TableHead className="text-right text-muted-foreground">Action</TableHead>
                           </TableRow>
@@ -666,7 +670,11 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
                                 {report.sessionId.slice(0, 16)}...
                               </TableCell>
                               <TableCell className="font-mono text-xs text-muted-foreground">
-                                {report.reporterIpHash.slice(0, 12)}...
+                                {report.reportedIpHash ? (
+                                  `${report.reportedIpHash.slice(0, 12)}...`
+                                ) : (
+                                  <span className="italic text-muted-foreground/50">Unknown</span>
+                                )}
                               </TableCell>
                               <TableCell className="max-w-[200px] truncate text-sm text-muted-foreground">
                                 {report.description || <span className="italic text-muted-foreground/50">None</span>}
@@ -675,10 +683,11 @@ function ModerationDashboard({ onLogout }: { onLogout: () => void }) {
                                 <Button
                                   variant="destructive"
                                   size="sm"
-                                  onClick={() => openBanDialog(report.reporterIpHash)}
+                                  onClick={() => openBanDialog(report.reportedIpHash || report.reporterIpHash)}
                                   className="bg-destructive/20 text-destructive hover:bg-destructive hover:text-white border border-destructive/30 h-8 text-xs"
                                 >
-                                  <BanIcon className="w-3.5 h-3.5 mr-1.5" /> Ban
+                                  <BanIcon className="w-3.5 h-3.5 mr-1.5" />{" "}
+                                  {report.reportedIpHash ? "Ban Stranger" : "Ban"}
                                 </Button>
                               </TableCell>
                             </TableRow>

@@ -61,19 +61,20 @@ router.post("/admin/login", async (req, res): Promise<void> => {
     const refreshToken = createAdminRefreshToken();
 
     const isProduction = process.env.NODE_ENV === "production";
+    const cookieOptions = {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: (isProduction ? "none" : "lax") as "none" | "lax",
+    };
 
     // Set secure HTTP-only cookies
     res.cookie("admin_access_token", accessToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
+      ...cookieOptions,
       maxAge: 15 * 60 * 1000, // 15 minutes
     });
 
     res.cookie("admin_refresh_token", refreshToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: "lax",
+      ...cookieOptions,
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 
@@ -83,8 +84,14 @@ router.post("/admin/login", async (req, res): Promise<void> => {
 });
 
 router.post("/admin/logout", (req, res) => {
-  res.clearCookie("admin_access_token");
-  res.clearCookie("admin_refresh_token");
+  const isProduction = process.env.NODE_ENV === "production";
+  const clearOptions = {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: (isProduction ? "none" : "lax") as "none" | "lax",
+  };
+  res.clearCookie("admin_access_token", clearOptions);
+  res.clearCookie("admin_refresh_token", clearOptions);
   req.log?.info({ ip: req.ip }, "Admin logged out successfully");
   res.json({ success: true });
 });

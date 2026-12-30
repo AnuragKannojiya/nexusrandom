@@ -112,7 +112,13 @@ export class WebRTCManager {
 
     this.peerConnection.ontrack = (event) => {
       console.log("[WebRTC] Got remote track:", event.track.kind);
-      const stream = event.streams?.[0] ?? new MediaStream([event.track]);
+      let stream = event.streams?.[0];
+      if (!stream) {
+        stream = this.remoteStream ?? new MediaStream();
+        if (!stream.getTracks().some((t) => t.id === event.track.id)) {
+          stream.addTrack(event.track);
+        }
+      }
       this.remoteStream = stream;
       if (this.onRemoteStreamCallback) {
         this.onRemoteStreamCallback(stream);
@@ -141,17 +147,20 @@ export class WebRTCManager {
     }
 
     if (initiator) {
-      await new Promise((r) => setTimeout(r, 600));
-      if (!this.peerConnection) return;
+      await new Promise((r) => setTimeout(r, 400));
+      if (!this.peerConnection || this.peerConnection.signalingState === "closed") return;
 
       try {
         const offer = await this.peerConnection.createOffer({
           offerToReceiveAudio: true,
           offerToReceiveVideo: true,
         });
+        if (!this.peerConnection || (this.peerConnection.signalingState as string) === "closed") return;
         await this.peerConnection.setLocalDescription(offer);
-        console.log("[WebRTC] Sending offer");
-        socket.emit("webrtcOffer", { offer: this.peerConnection.localDescription!.toJSON() });
+        if (this.peerConnection.localDescription) {
+          console.log("[WebRTC] Sending offer");
+          socket.emit("webrtcOffer", { offer: this.peerConnection.localDescription.toJSON() });
+        }
       } catch (err) {
         console.error("[WebRTC] Error creating offer:", err);
       }

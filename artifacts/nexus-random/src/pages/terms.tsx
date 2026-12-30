@@ -38,7 +38,7 @@ export default function Terms() {
             By connecting to our platform, you agree to be bound by these legally binding terms.
           </p>
           <p className="text-xs text-muted-foreground font-mono">
-            Last Updated: <span className="text-white font-semibold">September 2025</span>
+            Last Updated: <span className="text-white font-semibold">December 2026</span>
           </p>
         </div>
 
@@ -375,19 +375,6 @@ export default function Terms() {
               </div>
             </div>
           </section>
-        </div>
-
-        {/* Footer Navigation */}
-        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-primary" />
-            <span>&copy; 2025 NexusRandom. All rights reserved.</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/terms" className="text-white hover:text-primary transition-colors">Terms of Service</Link>
-            <Link href="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
-            <Link href="/guidelines" className="hover:text-white transition-colors">Community Guidelines</Link>
-          </div>
         </div>
       </main>
     </div>

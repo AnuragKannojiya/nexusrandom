@@ -193,7 +193,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
       res.cookie("admin_access_token", newAccessToken, {
         httpOnly: true,
         secure: isProduction,
-        sameSite: "lax",
+        sameSite: isProduction ? "none" : "lax",
         maxAge: ACCESS_COOKIE_MAX_AGE_MS,
       });
 
@@ -204,8 +204,14 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
 
   // Clear invalid cookies if authentication failed
   if (req.cookies?.admin_access_token || req.cookies?.admin_refresh_token) {
-    res.clearCookie("admin_access_token");
-    res.clearCookie("admin_refresh_token");
+    const isProduction = process.env.NODE_ENV === "production";
+    const clearOptions = {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: (isProduction ? "none" : "lax") as "none" | "lax",
+    };
+    res.clearCookie("admin_access_token", clearOptions);
+    res.clearCookie("admin_refresh_token", clearOptions);
   }
 
   res.status(401).json({ error: "Unauthorized access: Invalid or expired session" });

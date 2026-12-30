@@ -1,7 +1,7 @@
 import { Server as SocketIOServer, Socket } from "socket.io";
 import { createHash, randomBytes } from "crypto";
-import { db } from "@workspace/db";
-import { sessionLogsTable } from "@workspace/db";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { db, bansTable, sessionLogsTable } from "@workspace/db";
 import { logger } from "./logger";
 
 interface UserMeta {
@@ -111,6 +111,26 @@ async function logSessionEvent(
     await db.insert(sessionLogsTable).values({ sessionId, event, ipHashA, ipHashB, metadata });
   } catch (err) {
     logger.error({ err }, "Failed to log session event");
+  }
+}
+
+async function getActiveBan(ipHash: string) {
+  try {
+    const now = new Date();
+    const [ban] = await db
+      .select()
+      .from(bansTable)
+      .where(
+        and(
+          eq(bansTable.ipHash, ipHash),
+          or(isNull(bansTable.expiresAt), gt(bansTable.expiresAt, now)),
+        ),
+      )
+      .limit(1);
+    return ban ?? null;
+  } catch (err) {
+    logger.error({ err }, "Failed to check active ban during socket queue");
+    return null;
   }
 }
 
@@ -277,11 +297,17 @@ export function setupSocketIO(io: SocketIOServer): void {
     broadcastOnlineCount(io);
     logger.info({ socketId: socket.id }, "User connected");
 
-    socket.on("joinQueue", (data?: { interests?: string[] }) => {
+    socket.on("joinQueue", async (data?: { interests?: string[] }) => {
       const existingSession = socketToSession.get(socket.id);
       if (existingSession) endSession(io, existingSession, socket.id);
 
       removeFromQueue(socket.id);
+
+      const activeBan = await getActiveBan(ipHash);
+      if (activeBan) {
+        socket.emit("banned", { reason: activeBan.reason, expiresAt: activeBan.expiresAt });
+        return;
+      }
 
       const interests = (data?.interests ?? [])
         .filter((i: unknown) => typeof i === "string")
@@ -301,9 +327,18 @@ export function setupSocketIO(io: SocketIOServer): void {
       if (sessionId) endSession(io, sessionId, socket.id);
     });
 
-    socket.on("skip", (data?: { interests?: string[] }) => {
+    socket.on("skip", async (data?: { interests?: string[] }) => {
       if (isRateLimited(meta)) {
         socket.emit("skipRateLimited", { waitMs: 5000 });
+        return;
+      }
+
+      const activeBan = await getActiveBan(ipHash);
+      if (activeBan) {
+        const sessionId = socketToSession.get(socket.id);
+        if (sessionId) endSession(io, sessionId, socket.id);
+        removeFromQueue(socket.id);
+        socket.emit("banned", { reason: activeBan.reason, expiresAt: activeBan.expiresAt });
         return;
       }
 
