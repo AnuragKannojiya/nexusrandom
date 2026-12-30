@@ -7,6 +7,7 @@
     "dev": "export NODE_ENV=development && pnpm run build && node --env-file=.env --enable-source-maps ./dist/index.mjs",
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
+    "test": "../../scripts/node_modules/.bin/tsx --test src/__tests__/security-and-unit.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

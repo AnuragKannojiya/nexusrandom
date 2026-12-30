@@ -333,6 +333,10 @@ export function setupSocketIO(io: SocketIOServer): void {
         return;
       }
 
+      // Increment synchronously before async ban check to prevent concurrent skip bursts bypassing rate limit
+      meta.skipCount++;
+      meta.lastSkipAt = Date.now();
+
       const activeBan = await getActiveBan(ipHash);
       if (activeBan) {
         const sessionId = socketToSession.get(socket.id);
@@ -341,9 +345,6 @@ export function setupSocketIO(io: SocketIOServer): void {
         socket.emit("banned", { reason: activeBan.reason, expiresAt: activeBan.expiresAt });
         return;
       }
-
-      meta.skipCount++;
-      meta.lastSkipAt = Date.now();
 
       if (data?.interests) {
         meta.interests = (data.interests)
